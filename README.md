@@ -23,7 +23,8 @@ python3 -m http.server 8000
 - **Adjoints** : coaches spécialisés (attaque, défense, milieu), préparateur physique, médecin, recruteur. Un adjoint par poste, salaire hebdomadaire.
 - **Entraînements** : objectif collectif (attaque, défense, milieu, physique, cohésion), intensité (légère / normale / intense), travail individuel sur un attribut. Risque de blessure.
 - **Discussions** : président (confiance, objectif, demande de fonds extraordinaires), joueurs (encourager, prime, prolongation de contrat), messagerie avec le club.
-- **Matchs** : championnat de 10 clubs sur 18 semaines (aller-retour). Match interactif minute par minute avec commentaire en direct, statistiques (possession, tirs), ou simulation rapide.
+- **Matchs** : championnat de 10 clubs sur 18 semaines (aller-retour). Match interactif en direct avec commentaire, statistiques visuelles, barre de progression du match et **contrôle de vitesse ×1 / ×2 / ×4**, ou simulation rapide.
+- **Interface** : design moderne et responsive (thème sombre, cartes, badges, animations live).
 - **En match** : changement de tactique à la volée, jusqu'à 3 remplacements, discours de mi-temps (motiver / calmer / critiquer).
 - **Finances** : salaires, staff, entretien des infrastructures, sponsoring, billetterie, primes de fin de saison.
 - **Saisons** : classement, objectif du président, bilan de fin de saison, contrats, vieillissement, retraite, nouvelle saison avec nouvel objectif.
