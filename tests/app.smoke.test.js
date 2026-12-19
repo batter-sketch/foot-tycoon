@@ -149,6 +149,10 @@ test('match interactif complet avec mi-temps', () => {
   assert(html().includes('Coup d\'envoi interactif'), 'pré-match absent');
   click('kickoff');
   assert(html().includes('Contrôles'), 'écran match absent');
+  assert(html().includes('Vitesse du direct'), 'contrôle de vitesse absent');
+  click('match-speed', { speed: '4' });
+  assert(/class="[^"]*btn-active[^"]*" data-action="match-speed" data-speed="4"/.test(html()), 'vitesse ×4 non activée');
+  click('match-speed', { speed: '1' });
   let guard = 0;
   while (!html().includes('Mi-temps : que fais-tu') && guard < 60) {
     click('match-next');
@@ -190,5 +194,25 @@ test('sauvegarde et rechargement de la partie', () => {
   assert(saved.squad.length >= 16);
 });
 
-console.log('\n' + passed + ' tests de fumée réussis, ' + failed + ' échoués.');
-process.exit(failed ? 1 : 0);
+async function runAsyncTests() {
+  try {
+    nav('match');
+    click('kickoff');
+    click('match-speed', { speed: '4' });
+    click('match-toggle');
+    await new Promise(resolve => setTimeout(resolve, 1300));
+    click('match-toggle');
+    const minuteMatch = html().match(/(\d+)\/90/);
+    assert(minuteMatch && Number(minuteMatch[1]) >= 3, 'le direct accéléré ne avance pas, minute=' + (minuteMatch && minuteMatch[1]));
+    assert(html().includes('Lancer le match'), 'pause non effective');
+    passed += 1;
+    console.log('OK  direct accéléré ×4 : la minute avance tout seule et la pause marche');
+  } catch (e) {
+    failed += 1;
+    console.error('FAIL direct accéléré : ' + e.message);
+  }
+  console.log('\n' + passed + ' tests de fumée réussis, ' + failed + ' échoués.');
+  process.exit(failed ? 1 : 0);
+}
+
+runAsyncTests();

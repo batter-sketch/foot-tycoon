@@ -9,6 +9,9 @@
   let selectedPlayerId = null;
   let subDraft = { out: '', in: '' };
   let draft = null;
+  let matchSpeed = 1;
+  let matchTimer = null;
+  let resumeAfterTalk = false;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -69,27 +72,29 @@
   function layout(content) {
     const unread = state.messages.filter(function (m) { return !m.read; }).length;
     const navItems = [
-      ['dashboard', 'Tableau de bord'],
-      ['squad', 'Effectif'],
-      ['market', 'Recrutement'],
-      ['tactic', 'Tactique'],
-      ['training', 'Entraînement'],
-      ['facilities', 'Infrastructures'],
-      ['staff', 'Adjoints'],
-      ['discussions', 'Discussions'],
-      ['calendar', 'Calendrier']
+      ['dashboard', '📊', 'Tableau de bord'],
+      ['squad', '👥', 'Effectif'],
+      ['market', '🛒', 'Recrutement'],
+      ['tactic', '📐', 'Tactique'],
+      ['training', '🏋️', 'Entraînement'],
+      ['facilities', '🏟️', 'Infrastructures'],
+      ['staff', '🎓', 'Adjoints'],
+      ['discussions', '💬', 'Discussions'],
+      ['calendar', '📅', 'Calendrier']
     ];
+    const initials = state.club.name.split(' ').map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
     return '<div class="topbar">' +
-      '<span class="club-title">' + esc(state.club.name) + '</span>' +
-      '<span class="club-meta">Saison ' + state.season + ' · Semaine ' + Math.min(state.week, 18) + '/18 · ' + esc(state.coachName) + '</span>' +
+      '<span class="club-badge">' + esc(initials) + '</span>' +
+      '<div><div class="club-title">' + esc(state.club.name) + '</div>' +
+      '<div class="club-meta">Saison ' + state.season + ' · Semaine ' + Math.min(state.week, 18) + '/18 · ' + esc(state.coachName) + '</div></div>' +
       '<span class="spacer"></span>' +
-      '<span class="money">' + fmt(state.money) + '</span>' +
+      '<span class="money">💰 ' + fmt(state.money) + '</span>' +
       '</div>' +
       '<div class="nav">' + navItems.map(function (item) {
-        const label = item[1] + (item[0] === 'discussions' && unread ? ' (' + unread + ')' : '');
-        return '<button class="' + (screen === item[0] ? 'active' : '') + '" data-action="nav" data-screen="' + item[0] + '">' + label + '</button>';
+        const label = item[2] + (item[0] === 'discussions' && unread ? ' (' + unread + ')' : '');
+        return '<button class="' + (screen === item[0] ? 'active' : '') + '" data-action="nav" data-screen="' + item[0] + '">' + item[1] + ' ' + label + '</button>';
       }).join('') +
-      '<button class="' + (screen === 'match' ? 'active' : '') + '" data-action="nav" data-screen="match">Match</button>' +
+      '<button class="' + (screen === 'match' ? 'active' : '') + '" data-action="nav" data-screen="match">⚽ Match</button>' +
       '</div>' +
       '<div class="container">' +
       (notice ? '<div class="notice">' + esc(notice) + ' ' + btn('✕', 'dismiss-notice', {}, 'btn-small') + '</div>' : '') +
@@ -457,9 +462,7 @@
       (fixture && fixture.played ? btn('Terminer la semaine', 'finish-week', {}, 'btn-small') : '') +
       '</div>' +
       '<div class="card"><h2>Résumé du match</h2><div class="feed">' +
-      m.events.slice().reverse().map(function (e) {
-        return '<div class="event ' + e.type + '"><span class="minute-tag">' + e.minute + '\'</span>' + esc(e.text) + '</div>';
-      }).join('') + '</div></div>';
+      m.events.slice().reverse().map(eventRow).join('') + '</div></div>';
   }
 
   function renderMatch() {
@@ -471,9 +474,11 @@
     const totalPos = m.stats.user.posSum + m.stats.opp.posSum;
     const userPos = totalPos ? Math.round(m.stats.user.posSum / totalPos * 100) : 50;
     let html = scoreBoard(m) +
-      '<div class="card"><div class="stat-line"><span>Possession</span><span>' + userPos + '% - ' + (100 - userPos) + '%</span></div>' +
-      '<div class="stat-line"><span>Tirs</span><span>' + m.stats.user.shots + ' - ' + m.stats.opp.shots + '</span></div>' +
-      '<div class="stat-line"><span>Tirs cadrés</span><span>' + m.stats.user.onTarget + ' - ' + m.stats.opp.onTarget + '</span></div></div>';
+      '<div class="card stats-card">' +
+      statBar('Possession', userPos, 100 - userPos, '%') +
+      statBar('Tirs', m.stats.user.shots, m.stats.opp.shots) +
+      statBar('Tirs cadrés', m.stats.user.onTarget, m.stats.opp.onTarget) +
+      '</div>';
     if (m.halftimePending) {
       html += '<div class="card talk-box"><h2>Mi-temps : que fais-tu ?</h2>' +
         btn('Motiver les joueurs', 'talk', { choice: 'motivate' }, 'btn-small btn-primary') + ' ' +
@@ -481,27 +486,54 @@
         btn('Critiquer pour réagir', 'talk', { choice: 'criticize' }, 'btn-small') + '</div>';
     }
     html += '<div class="card"><h2>Contrôles</h2>' +
-      btn(matchPlaying ? 'Pause' : 'Lancer le match', 'match-toggle', {}, 'btn-primary') + ' ' +
-      btn('Minute par minute', 'match-next', {}, 'btn-small') +
+      btn(matchPlaying ? '⏸ Pause' : '▶ Lancer le match', 'match-toggle', {}, 'btn-primary') + ' ' +
+      btn('⏭ Minute par minute', 'match-next', {}, 'btn-small') +
+      '<div class="speed-control"><span class="small muted">Vitesse du direct :</span> ' +
+      [1, 2, 4].map(function (s) {
+        return btn('×' + s, 'match-speed', { speed: s }, 'btn-small ' + (matchSpeed === s ? 'btn-active' : ''));
+      }).join('') +
+      '</div>' +
       '<p class="small muted">Remplacements utilisés : ' + m.subsUsed + '/' + m.maxSubs + '</p></div>' +
       renderMatchTactics(m) + renderMatchSubs(m) +
-      '<div class="card"><h2>Commentaire</h2><div class="feed">' +
-      m.events.slice(-40).reverse().map(function (e) {
-        return '<div class="event ' + e.type + '"><span class="minute-tag">' + e.minute + '\'</span>' + esc(e.text) + '</div>';
-      }).join('') + '</div></div>' +
+      '<div class="card"><h2>Commentaire en direct</h2><div class="feed">' +
+      m.events.slice(-40).reverse().map(eventRow).join('') + '</div></div>' +
       '<div class="card"><h2>Joueurs sur le terrain</h2>' + m.userXI.map(function (p) {
         const fatigue = Math.round(Engine.clamp(p.fatigue + (m.fatigueGain[p.id] || 0), 0, 100));
-        return '<div class="stat-line"><span>' + esc(p.name) + ' (' + Data.POSITIONS[p.position] + ')</span><span>Fatigue ' + fatigue + '%</span></div>';
+        return '<div class="player-live"><span>' + esc(p.name) +
+          ' <span class="muted small">(' + Data.POSITIONS[p.position] + ')</span></span>' +
+          '<span class="player-fatigue">' + bar(fatigue, 'info') + '<span class="small muted">' + fatigue + '%</span></span></div>';
       }).join('') + '</div>';
     return html;
   }
 
   function scoreBoard(m) {
-    return '<div class="scoreboard">' +
+    const progress = Math.round(m.minute / 90 * 100);
+    const live = !m.finished && !m.halftimePending;
+    return '<div class="scoreboard ' + (live ? 'live' : '') + '">' +
       '<div class="team-name">' + esc(m.userName) + (m.userIsHome ? ' (dom.)' : ' (ext.)') + '</div>' +
-      '<div class="score">' + m.userScore + ' - ' + m.oppScore + '</div>' +
+      '<div class="score-block"><div class="score">' + m.userScore + ' - ' + m.oppScore + '</div>' +
+      '<div class="minute">' + (live ? '● ' : '') + m.minute + '/90\'</div></div>' +
       '<div class="team-name">' + esc(m.oppName) + '</div></div>' +
-      '<p class="center"><span class="minute">' + m.minute + '/90\'</span></p>';
+      '<div class="match-progress"><div class="match-progress-fill" style="width:' + progress + '%"></div></div>';
+  }
+
+  function statBar(label, userVal, oppVal, suffix) {
+    suffix = suffix || '';
+    const total = userVal + oppVal || 1;
+    const userPct = Math.round(userVal / total * 100);
+    return '<div class="stat-bar"><div class="stat-bar-label"><span>' + label + '</span>' +
+      '<span>' + userVal + suffix + ' - ' + oppVal + suffix + '</span></div>' +
+      '<div class="stat-bar-track"><div class="stat-bar-user" style="width:' + userPct + '%"></div>' +
+      '<div class="stat-bar-opp" style="width:' + (100 - userPct) + '%"></div></div></div>';
+  }
+
+  function eventIcon(type) {
+    return { goal: '⚽', card: '🟨', sub: '🔄', chance: '🎯', info: '⏱️' }[type] || '•';
+  }
+
+  function eventRow(e) {
+    return '<div class="event ' + e.type + '"><span class="minute-tag">' + e.minute + '\'</span>' +
+      '<span class="event-icon">' + eventIcon(e.type) + '</span>' + esc(e.text) + '</div>';
   }
 
   function ordinal(n) {
@@ -581,6 +613,7 @@
     matchPlaying = false;
     subDraft = { out: '', in: '' };
     screen = 'match';
+    scheduleTick();
     render();
   }
 
@@ -595,7 +628,9 @@
     const result = Engine.simulateFullMatch(state, opp, fixture.homeId === 'user', Math.random);
     liveMatch = result.match;
     recordFixture(liveMatch);
+    matchPlaying = false;
     screen = 'match';
+    scheduleTick();
     save();
     render();
   }
@@ -603,7 +638,10 @@
   function tickMatch() {
     if (!liveMatch || liveMatch.finished || liveMatch.halftimePending) return;
     Engine.simulateMinute(liveMatch, state, Math.random);
-    if (liveMatch.halftimePending) matchPlaying = false;
+    if (liveMatch.halftimePending) {
+      resumeAfterTalk = matchPlaying;
+      matchPlaying = false;
+    }
     if (liveMatch.finished) {
       matchPlaying = false;
       Engine.finishMatch(liveMatch, state);
@@ -611,6 +649,7 @@
     }
     save();
     render();
+    scheduleTick();
   }
 
   function doSub() {
@@ -638,6 +677,7 @@
     if (res.events.length) msg += ' ' + res.events.join(' ');
     liveMatch = null;
     matchPlaying = false;
+    scheduleTick();
     if (state.phase === 'seasonEnd') {
       state.review = Engine.seasonReview(state);
       screen = 'seasonEnd';
@@ -763,11 +803,17 @@
       }
       case 'kickoff': kickoff(); break;
       case 'quick-sim': quickSim(); break;
-      case 'match-toggle': matchPlaying = !matchPlaying; render(); break;
+      case 'match-toggle': matchPlaying = !matchPlaying; scheduleTick(); render(); break;
       case 'match-next': matchPlaying = false; tickMatch(); break;
+      case 'match-speed': matchSpeed = Number(d.speed) || 1; scheduleTick(); render(); break;
       case 'talk': {
         const r = Engine.applyHalftimeTalk(liveMatch, d.choice);
         if (!r.ok) setNotice(r.error);
+        else if (resumeAfterTalk) {
+          resumeAfterTalk = false;
+          matchPlaying = true;
+        }
+        scheduleTick();
         render();
         break;
       }
@@ -779,6 +825,7 @@
       case 'leave-match':
         liveMatch = null;
         matchPlaying = false;
+        scheduleTick();
         screen = 'dashboard';
         render();
         break;
@@ -844,9 +891,20 @@
     handleChange(el.dataset.change, el.dataset, el);
   });
 
-  setInterval(function () {
-    if (state && liveMatch && matchPlaying && !liveMatch.finished && !liveMatch.halftimePending) tickMatch();
-  }, 800);
+  const MATCH_SPEEDS = { 1: 1000, 2: 500, 4: 250 };
+
+  function scheduleTick() {
+    if (matchTimer) {
+      clearTimeout(matchTimer);
+      matchTimer = null;
+    }
+    if (state && liveMatch && matchPlaying && !liveMatch.finished && !liveMatch.halftimePending) {
+      matchTimer = setTimeout(function () {
+        matchTimer = null;
+        tickMatch();
+      }, MATCH_SPEEDS[matchSpeed] || 1000);
+    }
+  }
 
   if (load()) screen = 'dashboard';
   else screen = 'welcome';
