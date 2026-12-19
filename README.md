@@ -28,6 +28,10 @@ python3 -m http.server 8000
 - **Finances** : salaires, staff, entretien des infrastructures, sponsoring, billetterie, primes de fin de saison.
 - **Saisons** : classement, objectif du président, bilan de fin de saison, contrats, vieillissement, retraite, nouvelle saison avec nouvel objectif.
 
+## Version Roblox
+
+Une conversion complète en **Luau pour Roblox Studio** est disponible dans [`roblox/`](./roblox/) : [`roblox/FootTycoon.client.lua`](./roblox/FootTycoon.client.lua) et le [guide d’installation](./roblox/README.md).
+
 ## Structure
 
 ```
